@@ -83,8 +83,36 @@ jobs:
         with:
           files: dist/*.whl
 
+  wheels-riscv64:
+    runs-on: ubuntu-24.04-riscv
+    container: quay.io/pypa/manylinux_2_39_riscv64
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        python: [cp39-cp39, cp310-cp310, cp311-cp311, cp312-cp312, cp313-cp313, cp314-cp314]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: dnf install -y systemd-devel
+      - name: Set version from tag
+        run: python3 scripts/bump_version.py ${{ github.ref_name }}
+      - name: Build wheel
+        run: |
+          /opt/python/${{ matrix.python }}/bin/pip install -U Cython setuptools wheel
+          /opt/python/${{ matrix.python }}/bin/pip wheel . --no-build-isolation --no-deps -w /tmp/raw/
+          auditwheel repair /tmp/raw/cysystemd-*.whl -w dist/ && rm /tmp/raw/cysystemd-*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-riscv64-${{ matrix.python }}
+          path: dist/*.whl
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.whl
+
   pypi:
-    needs: [sdist, wheels-x86_64, wheels-aarch64]
+    needs: [sdist, wheels-x86_64, wheels-aarch64, wheels-riscv64]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
